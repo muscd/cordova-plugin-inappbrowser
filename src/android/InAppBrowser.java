@@ -364,6 +364,7 @@ public class InAppBrowser extends CordovaPlugin {
     public void onPause(boolean multitasking) {
         if (shouldPauseInAppBrowser) {
             inAppWebView.onPause();
+            android.webkit.CookieManager.getInstance().flush();
         }
     }
 
