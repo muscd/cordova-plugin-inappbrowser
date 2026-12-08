@@ -923,24 +923,51 @@ public class InAppBrowser extends CordovaPlugin {
                 inAppWebView.setId(Integer.valueOf(6));
                 // File Chooser Implemented ChromeClient
                 inAppWebView.setWebChromeClient(new InAppChromeClient(thatWebView) {
-                    public boolean onShowFileChooser (WebView webView, ValueCallback<Uri[]> filePathCallback, WebChromeClient.FileChooserParams fileChooserParams)
-                    {
-                        LOG.d(LOG_TAG, "File Chooser 5.0+");
-                        // If callback exists, finish it.
-                        if(mUploadCallback != null) {
-                            mUploadCallback.onReceiveValue(null);
-                        }
-                        mUploadCallback = filePathCallback;
-
-                        // Create File Chooser Intent
-                        Intent content = new Intent(Intent.ACTION_GET_CONTENT);
-                        content.addCategory(Intent.CATEGORY_OPENABLE);
-                        content.setType("*/*");
-
-                        // Run cordova startActivityForResult
-                        cordova.startActivityForResult(InAppBrowser.this, Intent.createChooser(content, "Select File"), FILECHOOSER_REQUESTCODE);
-                        return true;
+                public boolean onShowFileChooser (WebView webView, ValueCallback<Uri[]> filePathCallback, WebChromeClient.FileChooserParams fileChooserParams)
+                {
+                    LOG.d(LOG_TAG, "File Chooser 5.0+");
+                    // If callback exists, finish it.
+                    if(mUploadCallback != null) {
+                        mUploadCallback.onReceiveValue(null);
                     }
+                    mUploadCallback = filePathCallback;
+
+                    // Create File Chooser Intent
+                    Intent content = new Intent(Intent.ACTION_GET_CONTENT);
+                    content.addCategory(Intent.CATEGORY_OPENABLE);
+                    content.setType("*/*");
+
+                    // <input multiple>
+                    if (fileChooserParams.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        content.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    }
+
+                    // <input accept="..."> (MIME typy, np. image/*, oraz rozszerzenia, np. .pdf)
+                    java.util.List<String> mimes = new java.util.ArrayList<>();
+                    String[] acceptTypes = fileChooserParams.getAcceptTypes();
+                    if (acceptTypes != null) {
+                        for (String raw : acceptTypes) {
+                            if (raw == null) continue;
+                            for (String t : raw.split(",")) {
+                                t = t.trim().toLowerCase();
+                                if (t.isEmpty()) continue;
+                                if (t.startsWith(".")) {
+                                    String m = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(t.substring(1));
+                                    if (m != null) mimes.add(m);
+                                } else {
+                                    mimes.add(t);
+                                }
+                            }
+                        }
+                    }
+                    if (!mimes.isEmpty()) {
+                        content.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
+                    }
+
+                    // Run cordova startActivityForResult
+                    cordova.startActivityForResult(InAppBrowser.this, Intent.createChooser(content, "Select File"), FILECHOOSER_REQUESTCODE);
+                    return true;
+                }
                 });
                 currentClient = new InAppBrowserClient(thatWebView, edittext, beforeload);
                 inAppWebView.setWebViewClient(currentClient);
@@ -1116,7 +1143,19 @@ public class InAppBrowser extends CordovaPlugin {
             super.onActivityResult(requestCode, resultCode, intent);
             return;
         }
-        mUploadCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, intent));
+        Uri[] results = null;
+        if (resultCode == android.app.Activity.RESULT_OK && intent != null) {
+            android.content.ClipData clip = intent.getClipData();
+            if (clip != null && clip.getItemCount() > 0) {
+                results = new Uri[clip.getItemCount()];
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    results[i] = clip.getItemAt(i).getUri();
+                }
+            } else if (intent.getData() != null) {
+                results = new Uri[]{ intent.getData() };
+            }
+        }
+        mUploadCallback.onReceiveValue(results);
         mUploadCallback = null;
     }
 
